@@ -1,0 +1,140 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <windows.h>
+
+#define MAX 50
+
+
+HANDLE mutex;
+HANDLE rw_mutex;
+
+int read_count = 0;
+int shared_data = 0;
+
+HANDLE readers[MAX], writers[MAX];
+int r_id[MAX], w_id[MAX];
+int r_count = 0, w_count = 0;
+
+
+DWORD WINAPI reader(LPVOID arg) {
+    int id = *(int*)arg;
+
+    printf("Reader %d is WAITING\n", id);
+
+    WaitForSingleObject(mutex, INFINITE);
+    read_count++;
+    if (read_count == 1)
+        WaitForSingleObject(rw_mutex, INFINITE);
+    ReleaseMutex(mutex);
+
+    printf("[READING] Reader %d → Data = %d\n", id, shared_data);
+    Sleep(500);
+
+    WaitForSingleObject(mutex, INFINITE);
+    read_count--;
+    if (read_count == 0)
+        ReleaseMutex(rw_mutex);
+    ReleaseMutex(mutex);
+
+    printf("Reader %d finished reading\n", id);
+    return 0;
+}
+
+
+DWORD WINAPI writer(LPVOID arg) {
+    int id = *(int*)arg;
+
+    printf("Writer %d is WAITING\n", id);
+
+    WaitForSingleObject(rw_mutex, INFINITE);
+
+    shared_data++;
+    printf("[WRITING] Writer %d → New Value = %d\n", id, shared_data);
+    Sleep(1000);
+
+    ReleaseMutex(rw_mutex);
+
+    printf("Writer %d finished writing\n", id);
+    return 0;
+}
+
+void add_reader() {
+    if (r_count >= MAX) {
+        printf("Maximum readers reached!\n");
+        return;
+    }
+
+    r_id[r_count] = r_count + 1;
+    printf("Reader %d added\n", r_id[r_count]);
+    r_count++;
+}
+
+
+void add_writer() {
+    if (w_count >= MAX) {
+        printf("Maximum writers reached!\n");
+        return;
+    }
+
+    w_id[w_count] = w_count + 1;
+    printf("Writer %d added\n", w_id[w_count]);
+    w_count++;
+}
+
+
+void run_all() {
+    printf("\n Starting Execution...\n\n");
+
+
+    for (int i = 0; i < r_count; i++)
+        readers[i] = CreateThread(NULL, 0, reader, &r_id[i], 0, NULL);
+
+    for (int i = 0; i < w_count; i++)
+        writers[i] = CreateThread(NULL, 0, writer, &w_id[i], 0, NULL);
+
+    
+    WaitForMultipleObjects(r_count, readers, TRUE, INFINITE);
+    WaitForMultipleObjects(w_count, writers, TRUE, INFINITE);
+
+    printf("\n Execution Finished!\n\n");
+}
+
+
+void show_status() {
+    printf("\n SYSTEM STATUS \n");
+    printf("Total Readers Created : %d\n", r_count);
+    printf("Total Writers Created : %d\n", w_count);
+    printf("Current Shared Data   : %d\n", shared_data);
+}
+
+
+int main() {
+    int choice;
+
+    mutex = CreateMutex(NULL, FALSE, NULL);
+    rw_mutex = CreateMutex(NULL, FALSE, NULL);
+
+    while (1) {
+        printf("\n MENU \n");
+        printf("1. Add Reader\n");
+        printf("2. Add Writer\n");
+        printf("3. Run Simulation\n");
+        printf("4. Show System Status\n");
+        printf("5. Exit\n");
+        printf("Enter choice: ");
+
+        scanf("%d", &choice);
+
+        switch (choice) {
+            case 1: add_reader(); break;
+            case 2: add_writer(); break;
+            case 3: run_all(); break;
+            case 4: show_status(); break;
+            case 5:
+                printf("Exiting...\n");
+                return 0;
+            default:
+                printf("Invalid choice!\n");
+        }
+    }
+}
